@@ -87,6 +87,7 @@ struct desktop
     unsigned char        alt_pressed;      /* last key press was Alt (used to determine msg on release) */
     struct key_repeat    key_repeat;       /* key auto-repeat */
     unsigned int         clip_flags;       /* last cursor clip flags */
+    unsigned int         protected_window_count; /* count of windows with display affinity */
     user_handle_t        cursor_win;       /* window that contains the cursor */
     desktop_shm_t       *shared;           /* desktop session shared memory */
     struct timeout_user *update_cursor_pos_timeout; /* timeout for queueing WM_MOUSEMOVE for cursor pos change. */

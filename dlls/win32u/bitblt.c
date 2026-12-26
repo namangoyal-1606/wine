@@ -570,6 +570,94 @@ BOOL WINAPI NtGdiPatBlt( HDC hdc, INT left, INT top, INT width, INT height, DWOR
 }
 
 
+static void fill_black_device_rect( HDC hdc_dst, const RECT *rect )
+{
+    DC *dc_dst;
+
+    if (IsRectEmpty( rect )) return;
+    if ((dc_dst = get_dc_ptr( hdc_dst )))
+    {
+        struct bitblt_coords pat = {0};
+
+        update_dc( dc_dst );
+        pat.x      = rect->left;
+        pat.y      = rect->top;
+        pat.width  = rect->right - rect->left;
+        pat.height = rect->bottom - rect->top;
+        if (clip_visrect( dc_dst, &pat.visrect, rect ))
+        {
+            PHYSDEV physdev = GET_DC_PHYSDEV( dc_dst, pPatBlt );
+            physdev->funcs->pPatBlt( physdev, &pat, BLACKNESS );
+        }
+        release_dc_ptr( dc_dst );
+    }
+}
+
+static void mask_display_affinity_blt( HDC hdc_dst, BOOL dst_is_display, const struct bitblt_coords *dst,
+                                       HDC hdc_src, const struct bitblt_coords *src, POINT src_origin )
+{
+    HWND src_hwnd, desktop;
+    unsigned int i, count = 0;
+    RECT *rects;
+
+    if (!src->width || !src->height || IsRectEmpty( &src->visrect ) || IsRectEmpty( &dst->visrect ))
+        return;
+
+    src_hwnd = NtUserWindowFromDC( hdc_src );
+    desktop = get_desktop_window();
+
+    if (src_hwnd && src_hwnd != desktop)
+    {
+        HWND src_top = NtUserGetAncestor( src_hwnd, GA_ROOT );
+        DWORD affinity = WDA_NONE;
+
+        if (!src_top) src_top = src_hwnd;
+        if (NtUserGetWindowDisplayAffinity( src_top, &affinity ) && affinity != WDA_NONE)
+        {
+            if (dst_is_display)
+            {
+                HWND dst_hwnd = NtUserWindowFromDC( hdc_dst );
+                HWND dst_top = dst_hwnd ? NtUserGetAncestor( dst_hwnd, GA_ROOT ) : 0;
+                if (!dst_top) dst_top = dst_hwnd;
+                if (dst_top == src_top) return; /* allow internal self-blits */
+            }
+            fill_black_device_rect( hdc_dst, &dst->visrect );
+        }
+        return;
+    }
+
+    if (!(rects = get_display_affinity_rects( &count ))) return;
+
+    for (i = 0; i < count; i++)
+    {
+        RECT r = rects[i], dst_rect;
+
+        OffsetRect( &r, -src_origin.x, -src_origin.y );
+        if (!intersect_rect( &r, &r, &src->visrect )) continue;
+
+        if (src->width == dst->width && src->height == dst->height)
+        {
+            dst_rect.left   = dst->x + (r.left - src->x);
+            dst_rect.top    = dst->y + (r.top - src->y);
+            dst_rect.right  = dst->x + (r.right - src->x);
+            dst_rect.bottom = dst->y + (r.bottom - src->y);
+        }
+        else
+        {
+            dst_rect.left   = dst->x + (LONGLONG)(r.left - src->x) * dst->width / src->width;
+            dst_rect.top    = dst->y + (LONGLONG)(r.top - src->y) * dst->height / src->height;
+            dst_rect.right  = dst->x + (LONGLONG)(r.right - src->x) * dst->width / src->width;
+            dst_rect.bottom = dst->y + (LONGLONG)(r.bottom - src->y) * dst->height / src->height;
+            order_rect( &dst_rect );
+        }
+
+        if (intersect_rect( &dst_rect, &dst_rect, &dst->visrect ))
+            fill_black_device_rect( hdc_dst, &dst_rect );
+    }
+
+    free( rects );
+}
+
 /***********************************************************************
  *           NtGdiBitBlt    (win32u.@)
  */
@@ -588,7 +676,9 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
                              HDC hdcSrc, INT xSrc, INT ySrc, INT widthSrc, INT heightSrc,
                              DWORD rop, COLORREF bk_color )
 {
-    BOOL ret = FALSE;
+    BOOL ret = FALSE, src_is_display = FALSE, dst_is_display = FALSE;
+    struct bitblt_coords src, dst;
+    POINT src_origin = {0, 0};
     DC *dcDst, *dcSrc;
 
     if (!rop_uses_src( rop )) return NtGdiPatBlt( hdcDst, xDst, yDst, widthDst, heightDst, rop );
@@ -597,10 +687,13 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
 
     if ((dcSrc = get_dc_ptr( hdcSrc )))
     {
-        struct bitblt_coords src, dst;
-
         update_dc( dcSrc );
         update_dc( dcDst );
+
+        src_is_display = dcSrc->is_display && (dcSrc->dce != NULL || !dcDst->is_display);
+        dst_is_display = dcDst->is_display;
+        src_origin.x   = dcSrc->attr->vis_rect.left;
+        src_origin.y   = dcSrc->attr->vis_rect.top;
 
         src.log_x      = xSrc;
         src.log_y      = ySrc;
@@ -628,13 +721,20 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
 
         if (!ret)
         {
+            struct bitblt_coords orig_src = src, orig_dst = dst;
             PHYSDEV src_dev = GET_DC_PHYSDEV( dcSrc, pStretchBlt );
             PHYSDEV dst_dev = GET_DC_PHYSDEV( dcDst, pStretchBlt );
             ret = dst_dev->funcs->pStretchBlt( dst_dev, &dst, src_dev, &src, rop );
+            src = orig_src;
+            dst = orig_dst;
         }
         release_dc_ptr( dcSrc );
     }
     release_dc_ptr( dcDst );
+
+    if (ret && src_is_display)
+        mask_display_affinity_blt( hdcDst, dst_is_display, &dst, hdcSrc, &src, src_origin );
+
     return ret;
 }
 
@@ -1024,9 +1124,19 @@ BOOL WINAPI NtGdiAlphaBlend( HDC hdcDst, int xDst, int yDst, int widthDst, int h
         }
         else if (!ret)
         {
+            struct bitblt_coords orig_src = src, orig_dst = dst;
             PHYSDEV src_dev = GET_DC_PHYSDEV( dcSrc, pAlphaBlend );
             PHYSDEV dst_dev = GET_DC_PHYSDEV( dcDst, pAlphaBlend );
+            BOOL src_is_display = dcSrc->is_display && (dcSrc->dce != NULL || !dcDst->is_display);
+            BOOL dst_is_display = dcDst->is_display;
+            POINT src_origin = { dcSrc->attr->vis_rect.left, dcSrc->attr->vis_rect.top };
+
             ret = dst_dev->funcs->pAlphaBlend( dst_dev, &dst, src_dev, &src, blendFunction );
+            release_dc_ptr( dcDst );
+            release_dc_ptr( dcSrc );
+            if (ret && src_is_display)
+                mask_display_affinity_blt( hdcDst, dst_is_display, &orig_dst, hdcSrc, &orig_src, src_origin );
+            return ret;
         }
         release_dc_ptr( dcDst );
     }

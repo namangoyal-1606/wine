@@ -442,13 +442,54 @@ COLORREF WINAPI NtGdiGetPixel( HDC hdc, INT x, INT y )
 {
     PHYSDEV physdev;
     COLORREF ret;
+    BOOL is_display;
+    POINT pt = { x, y };
     DC * dc = get_dc_ptr( hdc );
 
     if (!dc) return CLR_INVALID;
     update_dc( dc );
+    is_display = dc->is_display;
+    if (is_display)
+    {
+        lp_to_dp( dc, &pt, 1 );
+        pt.x += dc->attr->vis_rect.left;
+        pt.y += dc->attr->vis_rect.top;
+    }
     physdev = GET_DC_PHYSDEV( dc, pGetPixel );
     ret = physdev->funcs->pGetPixel( physdev, x, y );
     release_dc_ptr( dc );
+
+    if (ret != CLR_INVALID && is_display)
+    {
+        HWND hwnd = NtUserWindowFromDC( hdc );
+        HWND desktop = get_desktop_window();
+
+        if (hwnd && hwnd != desktop)
+        {
+            HWND top = NtUserGetAncestor( hwnd, GA_ROOT );
+            DWORD affinity = WDA_NONE;
+            if (!top) top = hwnd;
+            if (NtUserGetWindowDisplayAffinity( top, &affinity ) && affinity != WDA_NONE)
+                return RGB( 0, 0, 0 );
+        }
+        else
+        {
+            unsigned int i, count = 0;
+            RECT *rects = get_display_affinity_rects( &count );
+            if (rects)
+            {
+                for (i = 0; i < count; i++)
+                {
+                    if (PtInRect( &rects[i], pt ))
+                    {
+                        free( rects );
+                        return RGB( 0, 0, 0 );
+                    }
+                }
+                free( rects );
+            }
+        }
+    }
     return ret;
 }
 

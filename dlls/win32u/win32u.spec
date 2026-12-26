@@ -1438,7 +1438,7 @@
 @ stub -syscall NtUserSetWindowCompositionAttribute
 @ stub -syscall NtUserSetWindowCompositionTransition
 @ stdcall -syscall NtUserSetWindowContextHelpId(long long)
-@ stub -syscall NtUserSetWindowDisplayAffinity
+@ stdcall -syscall NtUserSetWindowDisplayAffinity(ptr long)
 @ stub -syscall NtUserSetWindowFNID
 @ stub -syscall NtUserSetWindowFeedbackSetting
 @ stub -syscall NtUserSetWindowGroup

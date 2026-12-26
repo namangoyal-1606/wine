@@ -6686,16 +6686,99 @@ BOOL WINAPI NtUserIsChildWindowDpiMessageEnabled( HWND hwnd )
  */
 BOOL WINAPI NtUserGetWindowDisplayAffinity( HWND hwnd, DWORD *affinity )
 {
-    FIXME( "%p, %p: stub\n", hwnd, affinity );
+    BOOL ret;
 
-    if (!hwnd || !affinity)
+    TRACE( "%p, %p\n", hwnd, affinity );
+
+    if (!hwnd)
     {
-        RtlSetLastWin32Error( hwnd ? ERROR_NOACCESS : ERROR_INVALID_WINDOW_HANDLE );
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!affinity)
+    {
+        RtlSetLastWin32Error( ERROR_NOACCESS );
         return FALSE;
     }
 
-    *affinity = WDA_NONE;
-    return TRUE;
+    SERVER_START_REQ( get_window_display_affinity )
+    {
+        req->handle = wine_server_user_handle( hwnd );
+        ret = !wine_server_call_err( req );
+        if (ret) *affinity = reply->affinity;
+    }
+    SERVER_END_REQ;
+    return ret;
+}
+
+/*****************************************************************
+ *           NtUserSetWindowDisplayAffinity (win32u.@)
+ */
+BOOL WINAPI NtUserSetWindowDisplayAffinity( HWND hwnd, DWORD affinity )
+{
+    BOOL ret;
+
+    TRACE( "%p, %#x\n", hwnd, affinity );
+
+    if (!hwnd)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+
+    SERVER_START_REQ( set_window_display_affinity )
+    {
+        req->handle = wine_server_user_handle( hwnd );
+        req->affinity = affinity;
+        ret = !wine_server_call_err( req );
+    }
+    SERVER_END_REQ;
+    return ret;
+}
+
+RECT *get_display_affinity_rects( unsigned int *count )
+{
+    data_size_t size = 256;
+    RECT *rects = NULL;
+    NTSTATUS status;
+    BOOL done = FALSE;
+
+    *count = 0;
+    while (!done)
+    {
+        free( rects );
+        if (!(rects = malloc( size ))) return NULL;
+
+        SERVER_START_REQ( get_display_affinity_region )
+        {
+            wine_server_set_reply( req, rects, size );
+            status = wine_server_call( req );
+            if (!status)
+            {
+                if (reply->total_size <= size)
+                {
+                    *count = reply->total_size / sizeof(RECT);
+                    done = TRUE;
+                }
+                else
+                {
+                    size = reply->total_size;
+                }
+            }
+            else
+            {
+                done = TRUE;
+            }
+        }
+        SERVER_END_REQ;
+    }
+
+    if (!*count)
+    {
+        free( rects );
+        return NULL;
+    }
+    return rects;
 }
 
 /*****************************************************************

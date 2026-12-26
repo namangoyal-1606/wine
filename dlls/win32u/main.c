@@ -2363,6 +2363,11 @@ BOOL SYSCALL_API NtUserSetWindowContextHelpId( HWND hwnd, DWORD id )
     SYSCALL_FUNC( NtUserSetWindowContextHelpId );
 }
 
+BOOL SYSCALL_API NtUserSetWindowDisplayAffinity( HWND hwnd, DWORD affinity )
+{
+    SYSCALL_FUNC( NtUserSetWindowDisplayAffinity );
+}
+
 LONG SYSCALL_API NtUserSetWindowLong( HWND hwnd, INT offset, LONG newval, BOOL ansi )
 {
     SYSCALL_FUNC( NtUserSetWindowLong );

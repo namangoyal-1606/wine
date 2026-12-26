@@ -1604,36 +1604,6 @@ LONG_PTR WINAPI SetWindowLongPtrA( HWND hwnd, INT offset, LONG_PTR newval )
 
 #endif /* _WIN64 */
 
-/*****************************************************************************
- *              SetWindowDisplayAffinity (USER32.@)
- */
-BOOL WINAPI SetWindowDisplayAffinity(HWND hwnd, DWORD affinity)
-{
-    TRACE("(%p, %#lx)\n", hwnd, affinity);
-
-    if (!IsWindow(hwnd))
-    {
-        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
-        return FALSE;
-    }
-
-    switch (affinity)
-    {
-    case WDA_NONE:
-        return TRUE;
-
-    case WDA_MONITOR:
-    case WDA_EXCLUDEFROMCAPTURE:
-        FIXME("(%p, %#lx): capture protection not supported\n", hwnd, affinity);
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        return FALSE;
-
-    default:
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return FALSE;
-    }
-}
-
 /**********************************************************************
  *              SetWindowCompositionAttribute (USER32.@)
  */

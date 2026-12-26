@@ -88,6 +88,7 @@ struct window
     unsigned int     color_key;       /* color key for a layered window */
     unsigned int     alpha;           /* alpha value for a layered window */
     unsigned int     layered_flags;   /* flags for a layered window */
+    unsigned int     display_affinity;/* display affinity (WDA_*) */
     unsigned int     monitor_dpi;     /* DPI of the window monitor */
     lparam_t         user_data;       /* user-specific data */
     WCHAR           *text;            /* window caption text */
@@ -600,6 +601,12 @@ static void detach_window_thread( struct window *win )
     }
     assert( thread->desktop_users > 0 );
     thread->desktop_users--;
+    if (win->display_affinity)
+    {
+        assert( win->desktop->protected_window_count > 0 );
+        win->desktop->protected_window_count--;
+        win->display_affinity = 0;
+    }
     release_class( win->class );
     win->class = NULL;
 
@@ -686,6 +693,7 @@ static struct window *create_window( struct window *parent, struct window *owner
     win->is_unicode     = 1;
     win->is_linked      = 0;
     win->is_layered     = 0;
+    win->display_affinity = 0;
     win->is_orphan      = 0;
     win->set_foreground = 0;
     win->monitor_dpi    = USER_DEFAULT_SCREEN_DPI;
@@ -3294,4 +3302,113 @@ DECL_HANDLER(set_window_layered_info)
         if (!was_layered) redraw_window( win, 0, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_ERASE | RDW_FRAME, 0, 0 );
     }
     else set_win32_error( ERROR_INVALID_WINDOW_HANDLE );
+}
+
+
+/* retrieve display affinity for a window */
+DECL_HANDLER(get_window_display_affinity)
+{
+    struct window *win = get_window( req->handle );
+
+    if (!win) return;
+    reply->affinity = win->display_affinity;
+}
+
+
+/* set display affinity for a window */
+DECL_HANDLER(set_window_display_affinity)
+{
+    struct window *win = get_window( req->handle );
+
+    if (!win) return;
+
+    if (!win->thread || win->thread->process != current->process)
+    {
+        set_win32_error( ERROR_ACCESS_DENIED );
+        return;
+    }
+
+    if (is_desktop_window( win ) || !is_toplevel( win ))
+    {
+        set_win32_error( ERROR_INVALID_PARAMETER );
+        return;
+    }
+
+    if (req->affinity != WDA_NONE && req->affinity != WDA_MONITOR && req->affinity != WDA_EXCLUDEFROMCAPTURE)
+    {
+        set_win32_error( ERROR_INVALID_PARAMETER );
+        return;
+    }
+
+    if (win->display_affinity && !req->affinity)
+    {
+        assert( win->desktop->protected_window_count > 0 );
+        win->desktop->protected_window_count--;
+    }
+    else if (!win->display_affinity && req->affinity)
+    {
+        win->desktop->protected_window_count++;
+    }
+    win->display_affinity = req->affinity;
+}
+
+
+/* get the visible screen-coordinate region of all windows with display affinity */
+DECL_HANDLER(get_display_affinity_region)
+{
+    struct window *top_window = get_desktop_window( current );
+    struct window *ptr;
+    struct region *protected_rgn, *occluded_rgn, *tmp;
+    struct rectangle *data;
+
+    reply->total_size = 0;
+    if (!top_window || !top_window->desktop->protected_window_count) return;
+
+    protected_rgn = create_empty_region();
+    occluded_rgn = create_empty_region();
+    tmp = create_empty_region();
+    if (!protected_rgn || !occluded_rgn || !tmp)
+    {
+        if (protected_rgn) free_region( protected_rgn );
+        if (occluded_rgn) free_region( occluded_rgn );
+        if (tmp) free_region( tmp );
+        return;
+    }
+
+    LIST_FOR_EACH_ENTRY( ptr, &top_window->children, struct window, entry )
+    {
+        if (!(ptr->style & WS_VISIBLE)) continue;
+        if (ptr->style & WS_MINIMIZE) continue;
+        if (is_rect_empty( &ptr->visible_rect )) continue;
+
+        set_region_rect( tmp, &ptr->visible_rect );
+        if (ptr->win_region && !intersect_window_region( tmp, ptr )) continue;
+
+        if (ptr->display_affinity)
+        {
+            if (!subtract_region( tmp, tmp, occluded_rgn )) continue;
+            if (!is_region_empty( tmp ))
+                union_region( protected_rgn, protected_rgn, tmp );
+        }
+
+        if (!(ptr->ex_style & WS_EX_TRANSPARENT) && !(ptr->ex_style & WS_EX_LAYERED))
+        {
+            set_region_rect( tmp, &ptr->visible_rect );
+            if (ptr->win_region && !intersect_window_region( tmp, ptr )) continue;
+            union_region( occluded_rgn, occluded_rgn, tmp );
+        }
+    }
+
+    free_region( occluded_rgn );
+    free_region( tmp );
+
+    if (!is_region_empty( protected_rgn ))
+    {
+        data = get_region_data_and_free( protected_rgn, get_reply_max_size(), &reply->total_size );
+        if (data) set_reply_data_ptr( data, reply->total_size );
+    }
+    else
+    {
+        free_region( protected_rgn );
+    }
 }

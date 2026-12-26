@@ -4365,3 +4365,26 @@ enum fsync_type
     unsigned int shm_idx;
 @REPLY
 @END
+
+
+/* Retrieve display affinity for a window */
+@REQ(get_window_display_affinity)
+    user_handle_t  handle;        /* handle to the window */
+@REPLY
+    unsigned int   affinity;      /* WDA_* flags */
+@END
+
+
+/* Set display affinity for a window */
+@REQ(set_window_display_affinity)
+    user_handle_t  handle;        /* handle to the window */
+    unsigned int   affinity;      /* WDA_* flags */
+@END
+
+
+/* Get screen-coordinate region of all visible windows with display affinity */
+@REQ(get_display_affinity_region)
+@REPLY
+    data_size_t    total_size;    /* total size in bytes for the region */
+    VARARG(region,rectangles);    /* list of rectangles for the region */
+@END

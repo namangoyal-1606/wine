@@ -1107,7 +1107,7 @@
 @ stdcall SetWindowCompositionAttribute(ptr ptr)
 # @ stub SetWindowCompositionTransition
 @ stdcall SetWindowContextHelpId(long long) NtUserSetWindowContextHelpId
-@ stdcall SetWindowDisplayAffinity(long long)
+@ stdcall SetWindowDisplayAffinity(long long) NtUserSetWindowDisplayAffinity
 # @ stub SetWindowFeedbackSetting
 @ stdcall SetWindowLongA(long long long)
 @ stdcall -arch=win64 SetWindowLongPtrA(long long long)
