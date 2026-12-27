@@ -715,6 +715,9 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
     list_init( &process->views );
 
     process->end_time = 0;
+    process->user_time = 0;
+    process->kernel_time = 0;
+    process->total_time = 0;
 
     if (sd && !default_set_sd( &process->obj, sd, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
                                DACL_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION ))
@@ -954,6 +957,42 @@ struct process *get_process_from_handle( obj_handle_t handle, unsigned int acces
                                              access, &process_ops );
 }
 
+/* update the saved CPU times of a process from the Unix process, if it still exists */
+static void update_process_cpu_times( struct process *process )
+{
+#ifdef linux
+    unsigned long long utime, stime;
+    unsigned long ticks = sysconf( _SC_CLK_TCK );
+    char path[32], buffer[1024], *p;
+    timeout_t total = 0;
+    struct timespec ts;
+    clockid_t clock;
+    size_t len;
+    FILE *f;
+
+    if (process->unix_pid == -1 || !ticks) return;
+
+    snprintf( path, sizeof(path), "/proc/%u/stat", process->unix_pid );
+    if (!(f = fopen( path, "r" ))) return;
+    len = fread( buffer, 1, sizeof(buffer) - 1, f );
+    fclose( f );
+    buffer[len] = 0;
+
+    /* the process name may contain spaces and parentheses, skip past the last one */
+    if (!(p = strrchr( buffer, ')' ))) return;
+    if (sscanf( p + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime ) != 2) return;
+
+    if (!clock_getcpuclockid( process->unix_pid, &clock ) && !clock_gettime( clock, &ts ))
+        total = (timeout_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+    if (!total) total = (utime + stime) * 1000000000 / ticks;
+
+    /* never go backwards */
+    process->user_time   = max( process->user_time, (timeout_t)(utime * TICKS_PER_SEC / ticks) );
+    process->kernel_time = max( process->kernel_time, (timeout_t)(stime * TICKS_PER_SEC / ticks) );
+    process->total_time  = max( process->total_time, total );
+#endif
+}
+
 /* terminate a process with the given exit code */
 static void terminate_process( struct process *process, struct thread *skip, int exit_code )
 {
@@ -961,6 +1000,7 @@ static void terminate_process( struct process *process, struct thread *skip, int
 
     grab_object( process );  /* make sure it doesn't get freed when threads die */
     process->is_terminating = 1;
+    if (process->running_threads) update_process_cpu_times( process );
 
 restart:
     LIST_FOR_EACH_ENTRY( thread, &process->thread_list, struct thread, proc_entry )
@@ -1059,6 +1099,7 @@ void remove_process_thread( struct process *process, struct thread *thread )
 
     if (!--process->running_threads)
     {
+        update_process_cpu_times( process );  /* may be too late if the Unix process is already gone */
         /* we have removed the last running thread, exit the process */
         process->exit_code = thread->exit_code;
         generate_debug_event( thread, DbgExitProcessStateChange, process );
@@ -1678,36 +1719,11 @@ DECL_HANDLER(get_process_cpu_times)
     struct process *process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION );
 
     if (!process) return;
-#ifdef linux
-    /* the Unix pid may already have been reused once all the threads are gone */
-    if (process->unix_pid != -1 && process->running_threads)
-    {
-        unsigned long long utime, stime;
-        unsigned long ticks = sysconf( _SC_CLK_TCK );
-        char path[32], buffer[1024], *p;
-        struct timespec ts;
-        clockid_t clock;
-        FILE *f;
-
-        snprintf( path, sizeof(path), "/proc/%u/stat", process->unix_pid );
-        if ((f = fopen( path, "r" )))
-        {
-            size_t len = fread( buffer, 1, sizeof(buffer) - 1, f );
-
-            buffer[len] = 0;
-            /* the process name may contain spaces and parentheses, skip past the last one */
-            if (ticks && (p = strrchr( buffer, ')' )) &&
-                sscanf( p + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime ) == 2)
-            {
-                reply->user_time   = utime * TICKS_PER_SEC / ticks;
-                reply->kernel_time = stime * TICKS_PER_SEC / ticks;
-            }
-            fclose( f );
-        }
-        if (!clock_getcpuclockid( process->unix_pid, &clock ) && !clock_gettime( clock, &ts ))
-            reply->total_time = (timeout_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
-    }
-#endif
+    /* once the process is dead, return the times that were saved when it terminated */
+    if (process->running_threads) update_process_cpu_times( process );
+    reply->user_time   = process->user_time;
+    reply->kernel_time = process->kernel_time;
+    reply->total_time  = process->total_time;
     release_object( process );
 }
 

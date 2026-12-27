@@ -2103,14 +2103,35 @@ static void test_query_process_cpu_usage(char **argv)
 
     TerminateProcess( pi.hProcess, 0 );
     WaitForSingleObject( pi.hProcess, 5000 );
+    /* the final times are still available after the process has been terminated */
     status = NtQueryInformationProcess( limited, ProcessTimes, &times, sizeof(times), NULL );
     ok( !status, "got %#lx\n", status );
+    ok( times.UserTime.QuadPart + times.KernelTime.QuadPart >= times2.UserTime.QuadPart + times2.KernelTime.QuadPart,
+        "CPU time went backwards\n" );
     status = NtQueryInformationProcess( limited, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
     ok( !status, "got %#lx\n", status );
+    ok( cycles.AccumulatedCycles >= cycles2.AccumulatedCycles, "cycles went backwards\n" );
 
     CloseHandle( limited );
     CloseHandle( pi.hThread );
     CloseHandle( pi.hProcess );
+
+    /* same thing when it exits normally, without having been queried before */
+    sprintf( cmdline, "\"%s\" info busy_loop 500", argv[0] );
+    ret = CreateProcessA( NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi );
+    ok( ret, "CreateProcess failed, error %lu\n", GetLastError() );
+    if (ret)
+    {
+        ok( !WaitForSingleObject( pi.hProcess, 10000 ), "wait failed\n" );
+        status = NtQueryInformationProcess( pi.hProcess, ProcessTimes, &times, sizeof(times), NULL );
+        ok( !status, "got %#lx\n", status );
+        ok( times.UserTime.QuadPart + times.KernelTime.QuadPart > 1000000, "got no CPU time\n" );
+        status = NtQueryInformationProcess( pi.hProcess, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
+        ok( !status, "got %#lx\n", status );
+        ok( cycles.AccumulatedCycles > 10000000, "got no cycles\n" );
+        CloseHandle( pi.hThread );
+        CloseHandle( pi.hProcess );
+    }
 
     status = NtQueryInformationProcess( NULL, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
     ok( status == STATUS_INVALID_HANDLE, "got %#lx\n", status );
@@ -5012,7 +5033,8 @@ START_TEST(info)
         {
             /* normally terminated by the parent */
             ULONGLONG start = GetTickCount64();
-            while (GetTickCount64() - start < 10000) {}
+            DWORD duration = argc >= 4 ? atoi( argv[3] ) : 10000;
+            while (GetTickCount64() - start < duration) {}
         }
         return; /* Child */
     }
