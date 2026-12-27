@@ -1700,6 +1700,7 @@ static void test_query_battery(void)
         trace("DefaultAlert2     : %lu\n", bs.DefaultAlert2);
     }
 
+    if (bs.BatteryPresent) ok(bs.MaxCapacity, "expected nonzero MaxCapacity\n");
     ok(bs.MaxCapacity >= bs.RemainingCapacity,
        "expected MaxCapacity %lu to be greater than or equal to RemainingCapacity %lu\n",
        bs.MaxCapacity, bs.RemainingCapacity);

@@ -4717,10 +4717,21 @@ static NTSTATUS fill_battery_state( SYSTEM_BATTERY_STATE *bs )
                 bs->Charging = (strcmp(s, "Charging\n") == 0);
                 bs->Discharging = (strcmp(s, "Discharging\n") == 0);
                 bs->BatteryPresent = TRUE;
-                voltage = get_sys_int(path, "voltage_now");
-                bs->MaxCapacity = get_sys_int(path, "charge_full") * voltage / 1e9;
-                bs->RemainingCapacity = get_sys_int(path, "charge_now") * voltage / 1e9;
-                bs->Rate = -get_sys_int(path, "current_now") * voltage / 1e9;
+                if (get_sys_str(path, "energy_full", s))
+                {
+                    /* energy and power are reported in microwatt-hours and microwatts */
+                    bs->MaxCapacity = atoi(s) / 1000;
+                    bs->RemainingCapacity = get_sys_int(path, "energy_now") / 1000;
+                    bs->Rate = -(get_sys_int(path, "power_now") / 1000);
+                }
+                else
+                {
+                    /* charge and current are reported in microampere-hours and microamperes */
+                    voltage = get_sys_int(path, "voltage_now");
+                    bs->MaxCapacity = get_sys_int(path, "charge_full") * voltage / 1e9;
+                    bs->RemainingCapacity = get_sys_int(path, "charge_now") * voltage / 1e9;
+                    bs->Rate = -get_sys_int(path, "current_now") * voltage / 1e9;
+                }
                 if (!bs->Charging && (LONG)bs->Rate < 0)
                     bs->EstimatedTime = 3600 * bs->RemainingCapacity / -(LONG)bs->Rate;
                 else
