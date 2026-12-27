@@ -1701,6 +1701,8 @@ static void test_query_battery(void)
     }
 
     if (bs.BatteryPresent) ok(bs.MaxCapacity, "expected nonzero MaxCapacity\n");
+    if (bs.Charging) ok((LONG)bs.Rate >= 0, "got negative rate %ld while charging\n", (LONG)bs.Rate);
+    else ok((LONG)bs.Rate <= 0, "got positive rate %ld while not charging\n", (LONG)bs.Rate);
     ok(bs.MaxCapacity >= bs.RemainingCapacity,
        "expected MaxCapacity %lu to be greater than or equal to RemainingCapacity %lu\n",
        bs.MaxCapacity, bs.RemainingCapacity);

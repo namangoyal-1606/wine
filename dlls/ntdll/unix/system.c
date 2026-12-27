@@ -4722,7 +4722,7 @@ static NTSTATUS fill_battery_state( SYSTEM_BATTERY_STATE *bs )
                     /* energy and power are reported in microwatt-hours and microwatts */
                     bs->MaxCapacity = atoi(s) / 1000;
                     bs->RemainingCapacity = get_sys_int(path, "energy_now") / 1000;
-                    bs->Rate = -(get_sys_int(path, "power_now") / 1000);
+                    bs->Rate = abs(get_sys_int(path, "power_now")) / 1000;
                 }
                 else
                 {
@@ -4730,8 +4730,10 @@ static NTSTATUS fill_battery_state( SYSTEM_BATTERY_STATE *bs )
                     voltage = get_sys_int(path, "voltage_now");
                     bs->MaxCapacity = get_sys_int(path, "charge_full") * voltage / 1e9;
                     bs->RemainingCapacity = get_sys_int(path, "charge_now") * voltage / 1e9;
-                    bs->Rate = -get_sys_int(path, "current_now") * voltage / 1e9;
+                    bs->Rate = abs(get_sys_int(path, "current_now")) * voltage / 1e9;
                 }
+                /* some drivers report signed values, but the sign convention isn't consistent */
+                if (!bs->Charging) bs->Rate = -bs->Rate;
                 if (!bs->Charging && (LONG)bs->Rate < 0)
                     bs->EstimatedTime = 3600 * bs->RemainingCapacity / -(LONG)bs->Rate;
                 else
