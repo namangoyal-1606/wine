@@ -1345,7 +1345,6 @@ static void test_query_semisync( IWbemServices *services )
     count = 1;
     obj = (void *)0xdeadbeef;
     hr = IEnumWbemClassObject_Next( result, -1, 1, &obj, &count );
-    todo_wine
     ok( hr == WBEM_E_INVALID_CLASS, "unexpected hr %#lx\n", hr );
     ok( count == 0, "unexpected count %lu\n", count );
     ok( obj == (void *)0xdeadbeef, "got object %p\n", obj );

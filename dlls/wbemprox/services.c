@@ -514,7 +514,7 @@ HRESULT get_object( enum wbm_namespace ns, const WCHAR *object_path, IWbemClassO
         return hr;
     }
     hr = IEnumWbemClassObject_Next( iter, WBEM_INFINITE, 1, obj, &count );
-    if (hr == WBEM_S_FALSE)
+    if (hr == WBEM_S_FALSE || hr == WBEM_E_INVALID_CLASS)
     {
         hr = WBEM_E_NOT_FOUND;
         *obj = NULL;
