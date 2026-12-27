@@ -1155,15 +1155,31 @@ static ULONGLONG get_monotonic_ns(void)
     return (ULONGLONG)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
+/* read both clocks, keeping the attempt that was the least disturbed by preemption */
+static void sample_tsc( ULONGLONG *ns, ULONGLONG *tsc )
+{
+    ULONGLONG before, after, value, best = ~(ULONGLONG)0;
+    unsigned int i;
+
+    for (i = 0; i < 5; i++)
+    {
+        before = get_monotonic_ns();
+        value = __builtin_ia32_rdtsc();
+        after = get_monotonic_ns();
+        if (after - before >= best) continue;
+        best = after - before;
+        *ns = before + best / 2;
+        *tsc = value;
+    }
+}
+
 static void init_tsc_ticks_per_ns(void)
 {
-    ULONGLONG start_ns, end_ns, start_tsc, end_tsc;
+    ULONGLONG start_ns = 0, end_ns = 0, start_tsc = 0, end_tsc = 0;
 
-    start_ns = get_monotonic_ns();
-    start_tsc = __builtin_ia32_rdtsc();
+    sample_tsc( &start_ns, &start_tsc );
     usleep( 10000 );
-    end_ns = get_monotonic_ns();
-    end_tsc = __builtin_ia32_rdtsc();
+    sample_tsc( &end_ns, &end_tsc );
     if (end_ns > start_ns && end_tsc > start_tsc)
         tsc_ticks_per_ns = (double)(end_tsc - start_tsc) / (end_ns - start_ns);
 }
