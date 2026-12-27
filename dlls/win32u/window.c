@@ -6764,7 +6764,7 @@ BOOL get_display_affinity_rects( UINT dpi_from, UINT dpi_to, POINT origin, RECT 
         if (status) free( rects );
     } while (status == STATUS_BUFFER_OVERFLOW);
 
-    if (status) return status != STATUS_NO_MEMORY;
+    if (status) return FALSE;
 
     if (!*count)
     {
