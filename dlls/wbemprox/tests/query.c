@@ -2121,6 +2121,40 @@ static void test_SoftwareLicensingProduct( IWbemServices *services )
     SysFreeString( wql );
 }
 
+static void test_Win32_Battery( IWbemServices *services )
+{
+    BSTR wql = SysAllocString( L"wql" ), query = SysAllocString( L"SELECT * FROM Win32_Battery" );
+    IEnumWbemClassObject *result;
+    IWbemClassObject *obj;
+    SYSTEM_POWER_STATUS power;
+    HRESULT hr;
+    DWORD count;
+
+    hr = IWbemServices_ExecQuery( services, wql, query, 0, NULL, &result );
+    ok( hr == S_OK, "got %#lx\n", hr );
+
+    hr = IEnumWbemClassObject_Next( result, 10000, 1, &obj, &count );
+    if (GetSystemPowerStatus( &power ) && power.BatteryFlag != BATTERY_FLAG_UNKNOWN)
+        ok( hr == ((power.BatteryFlag & BATTERY_FLAG_NO_BATTERY) ? S_FALSE : S_OK), "got %#lx\n", hr );
+    if (hr == S_OK)
+    {
+        check_property( obj, L"Availability", VT_I4, CIM_UINT16 );
+        check_property( obj, L"BatteryStatus", VT_I4, CIM_UINT16 );
+        check_property( obj, L"Caption", VT_BSTR, CIM_STRING );
+        check_property( obj, L"Description", VT_BSTR, CIM_STRING );
+        check_property( obj, L"DeviceID", VT_BSTR, CIM_STRING );
+        check_property( obj, L"EstimatedChargeRemaining", VT_I4, CIM_UINT16 );
+        check_property( obj, L"EstimatedRunTime", VT_I4, CIM_UINT32 );
+        check_property( obj, L"Name", VT_BSTR, CIM_STRING );
+        check_property( obj, L"Status", VT_BSTR, CIM_STRING );
+        IWbemClassObject_Release( obj );
+    }
+
+    IEnumWbemClassObject_Release( result );
+    SysFreeString( query );
+    SysFreeString( wql );
+}
+
 static void test_Win32_DesktopMonitor( IWbemServices *services )
 {
     BSTR wql = SysAllocString( L"wql" ), query = SysAllocString( L"SELECT * FROM Win32_DesktopMonitor" );
@@ -2600,6 +2634,7 @@ START_TEST(query)
     test_StdRegProv( services );
     test_SystemSecurity( services );
     test_Win32_Baseboard( services );
+    test_Win32_Battery( services );
     test_Win32_CacheMemory( services );
     test_Win32_ComputerSystem( services );
     test_Win32_ComputerSystemProduct( services );

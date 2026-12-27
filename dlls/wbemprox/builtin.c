@@ -65,6 +65,18 @@ static const struct column col_baseboard[] =
     { L"Tag",          CIM_STRING|COL_FLAG_KEY },
     { L"Version",      CIM_STRING|COL_FLAG_DYNAMIC },
 };
+static const struct column col_battery[] =
+{
+    { L"Availability",             CIM_UINT16 },
+    { L"BatteryStatus",            CIM_UINT16 },
+    { L"Caption",                  CIM_STRING },
+    { L"Description",              CIM_STRING },
+    { L"DeviceID",                 CIM_STRING|COL_FLAG_KEY },
+    { L"EstimatedChargeRemaining", CIM_UINT16 },
+    { L"EstimatedRunTime",         CIM_UINT32 },
+    { L"Name",                     CIM_STRING },
+    { L"Status",                   CIM_STRING },
+};
 static const struct column col_bios[] =
 {
     { L"CurrentLanguage",                CIM_STRING },
@@ -644,6 +656,18 @@ struct record_baseboard
     const WCHAR *serialnumber;
     const WCHAR *tag;
     const WCHAR *version;
+};
+struct record_battery
+{
+    UINT16       availability;
+    UINT16       batterystatus;
+    const WCHAR *caption;
+    const WCHAR *description;
+    const WCHAR *deviceid;
+    UINT16       estimatedchargeremaining;
+    UINT32       estimatedruntime;
+    const WCHAR *name;
+    const WCHAR *status;
 };
 struct record_bios
 {
@@ -4888,6 +4912,44 @@ static enum fill_status fill_volume( struct table *table, const struct expr *con
     return status;
 }
 
+static enum fill_status fill_battery( struct table *table, const struct expr *cond )
+{
+    struct record_battery *rec;
+    enum fill_status status = FILL_STATUS_UNFILTERED;
+    SYSTEM_POWER_STATUS power;
+    UINT row = 0;
+
+    if (!GetSystemPowerStatus( &power ) || power.BatteryFlag == BATTERY_FLAG_UNKNOWN ||
+        (power.BatteryFlag & BATTERY_FLAG_NO_BATTERY))
+    {
+        table->num_rows = 0;
+        return status;
+    }
+    if (!resize_table( table, 1, sizeof(*rec) )) return FILL_STATUS_FAILED;
+
+    rec = (struct record_battery *)table->data;
+    rec->availability             = power.ACLineStatus == AC_LINE_ONLINE ? 2 : 3; /* Unknown : Running/Full Power */
+    if (power.BatteryFlag & BATTERY_FLAG_CHARGING) rec->batterystatus = 6; /* Charging */
+    else if (power.ACLineStatus == AC_LINE_ONLINE) rec->batterystatus = 2; /* On AC power */
+    else if (power.BatteryFlag & BATTERY_FLAG_CRITICAL) rec->batterystatus = 5; /* Critical */
+    else if (power.BatteryFlag & BATTERY_FLAG_LOW) rec->batterystatus = 4; /* Low */
+    else rec->batterystatus = 1; /* Discharging */
+    rec->caption                  = L"Internal Battery";
+    rec->description              = L"Internal Battery";
+    rec->deviceid                 = L"Wine Battery";
+    rec->estimatedchargeremaining = power.BatteryLifePercent;
+    rec->estimatedruntime         = power.BatteryLifeTime == BATTERY_LIFE_UNKNOWN ? 71582788 /* unknown, as on Windows */
+                                                                                  : power.BatteryLifeTime / 60;
+    rec->name                     = L"Wine Battery";
+    rec->status                   = L"OK";
+    if (!match_row( table, row, cond, &status )) free_row_values( table, row );
+    else row++;
+
+    TRACE("created %u rows\n", row);
+    table->num_rows = row;
+    return status;
+}
+
 static enum fill_status fill_sounddevice( struct table *table, const struct expr *cond )
 {
     struct record_sounddevice *rec;
@@ -4929,6 +4991,7 @@ static struct table cimv2_builtin_classes[] =
     { L"SystemRestore", C(col_sysrestore), D(data_sysrestore) },
     { L"Win32_BIOS", C(col_bios), 0, 0, NULL, fill_bios },
     { L"Win32_BaseBoard", C(col_baseboard), 0, 0, NULL, fill_baseboard },
+    { L"Win32_Battery", C(col_battery), 0, 0, NULL, fill_battery },
     { L"Win32_CacheMemory", C(col_cache_memory), 0, 0, NULL, fill_cache_memory },
     { L"Win32_CDROMDrive", C(col_cdromdrive), 0, 0, NULL, fill_cdromdrive },
     { L"Win32_ComputerSystem", C(col_compsys), 0, 0, NULL, fill_compsys },
