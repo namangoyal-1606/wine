@@ -1143,6 +1143,67 @@ static NTSTATUS get_unix_pid( HANDLE process, int *pid )
     return status;
 }
 
+#if defined(__i386__) || defined(__x86_64__)
+
+static double tsc_ticks_per_ns = 1.0;
+
+static ULONGLONG get_monotonic_ns(void)
+{
+    struct timespec ts;
+
+    clock_gettime( CLOCK_MONOTONIC, &ts );
+    return (ULONGLONG)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+static void init_tsc_ticks_per_ns(void)
+{
+    ULONGLONG start_ns, end_ns, start_tsc, end_tsc;
+
+    start_ns = get_monotonic_ns();
+    start_tsc = __builtin_ia32_rdtsc();
+    usleep( 10000 );
+    end_ns = get_monotonic_ns();
+    end_tsc = __builtin_ia32_rdtsc();
+    if (end_ns > start_ns && end_tsc > start_tsc)
+        tsc_ticks_per_ns = (double)(end_tsc - start_tsc) / (end_ns - start_ns);
+}
+
+/* process cycle times are expressed in TSC ticks */
+static ULONGLONG cpu_time_to_cycles( ULONGLONG ns )
+{
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+    pthread_once( &once, init_tsc_ticks_per_ns );
+    return ns * tsc_ticks_per_ns;
+}
+
+#else
+
+static ULONGLONG cpu_time_to_cycles( ULONGLONG ns )
+{
+    return ns;
+}
+
+#endif
+
+static NTSTATUS get_process_cpu_times( HANDLE process, LARGE_INTEGER *user, LARGE_INTEGER *kernel, ULONGLONG *total_ns )
+{
+    NTSTATUS status;
+
+    SERVER_START_REQ( get_process_cpu_times )
+    {
+        req->handle = wine_server_obj_handle( process );
+        if (!(status = wine_server_call( req )))
+        {
+            if (user) user->QuadPart = reply->user_time;
+            if (kernel) kernel->QuadPart = reply->kernel_time;
+            if (total_ns) *total_ns = reply->total_time;
+        }
+    }
+    SERVER_END_REQ;
+    return status;
+}
+
 #define UNIMPLEMENTED_INFO_CLASS(c) \
     case c: \
         FIXME( "(process=%p) Unimplemented information class: " #c "\n", handle); \
@@ -1307,15 +1368,18 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                 else if (!handle) ret = STATUS_INVALID_HANDLE;
                 else
                 {
-                    long ticks = sysconf(_SC_CLK_TCK);
-                    struct tms tms;
-
-                    /* FIXME: user/kernel times only work for current process */
-                    if (ticks && times( &tms ) != -1)
+                    if (handle == NtCurrentProcess())
                     {
-                        pti.UserTime.QuadPart = (ULONGLONG)tms.tms_utime * 10000000 / ticks;
-                        pti.KernelTime.QuadPart = (ULONGLONG)tms.tms_stime * 10000000 / ticks;
+                        long ticks = sysconf(_SC_CLK_TCK);
+                        struct tms tms;
+
+                        if (ticks && times( &tms ) != -1)
+                        {
+                            pti.UserTime.QuadPart = (ULONGLONG)tms.tms_utime * 10000000 / ticks;
+                            pti.KernelTime.QuadPart = (ULONGLONG)tms.tms_stime * 10000000 / ticks;
+                        }
                     }
+                    else get_process_cpu_times( handle, &pti.UserTime, &pti.KernelTime, NULL );
 
                     SERVER_START_REQ(get_process_info)
                     {
@@ -1613,13 +1677,14 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
             if (!info) ret = STATUS_ACCESS_VIOLATION;
             else
             {
-                PROCESS_CYCLE_TIME_INFORMATION cycles;
+                PROCESS_CYCLE_TIME_INFORMATION cycles = {0};
+                ULONGLONG total_ns = 0;
 
-                FIXME( "ProcessCycleTime (%p,%p,0x%08x,%p) stub\n", handle, info, size, ret_len );
-                cycles.AccumulatedCycles = 0;
-                cycles.CurrentCycleCount = 0;
-
-                memcpy(info, &cycles, sizeof(PROCESS_CYCLE_TIME_INFORMATION));
+                if (!(ret = get_process_cpu_times( handle, NULL, NULL, &total_ns )))
+                {
+                    cycles.AccumulatedCycles = cpu_time_to_cycles( total_ns );
+                    memcpy(info, &cycles, sizeof(PROCESS_CYCLE_TIME_INFORMATION));
+                }
             }
         }
         else ret = STATUS_INFO_LENGTH_MISMATCH;

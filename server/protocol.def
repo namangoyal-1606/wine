@@ -4388,3 +4388,13 @@ enum fsync_type
     data_size_t    total_size;    /* total size in bytes for the region */
     VARARG(region,rectangles);    /* list of rectangles for the region */
 @END
+
+
+/* Retrieve the CPU times of a process */
+@REQ(get_process_cpu_times)
+    obj_handle_t   handle;        /* process handle */
+@REPLY
+    timeout_t      user_time;     /* user mode time in 100ns units */
+    timeout_t      kernel_time;   /* kernel mode time in 100ns units */
+    timeout_t      total_time;    /* total run time in nanoseconds */
+@END

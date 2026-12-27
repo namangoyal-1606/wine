@@ -3595,6 +3595,18 @@ static void dump_get_display_affinity_region_reply( const struct get_display_aff
     dump_varargs_rectangles( ", region=", cur_size );
 }
 
+static void dump_get_process_cpu_times_request( const struct get_process_cpu_times_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_get_process_cpu_times_reply( const struct get_process_cpu_times_reply *req )
+{
+    dump_timeout( " user_time=", &req->user_time );
+    dump_timeout( ", kernel_time=", &req->kernel_time );
+    dump_timeout( ", total_time=", &req->total_time );
+}
+
 typedef void (*dump_func)( const void *req );
 
 static const dump_func req_dumpers[REQ_NB_REQUESTS] =
@@ -3912,6 +3924,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_get_window_display_affinity_request,
     (dump_func)dump_set_window_display_affinity_request,
     (dump_func)dump_get_display_affinity_region_request,
+    (dump_func)dump_get_process_cpu_times_request,
 };
 
 static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
@@ -4229,6 +4242,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_get_window_display_affinity_reply,
     NULL,
     (dump_func)dump_get_display_affinity_region_reply,
+    (dump_func)dump_get_process_cpu_times_reply,
 };
 
 static const char * const req_names[REQ_NB_REQUESTS] =
@@ -4546,6 +4560,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "get_window_display_affinity",
     "set_window_display_affinity",
     "get_display_affinity_region",
+    "get_process_cpu_times",
 };
 
 static const struct

@@ -320,6 +320,7 @@ DECL_HANDLER(fsync_free_shm_idx);
 DECL_HANDLER(get_window_display_affinity);
 DECL_HANDLER(set_window_display_affinity);
 DECL_HANDLER(get_display_affinity_region);
+DECL_HANDLER(get_process_cpu_times);
 
 typedef void (*req_handler)( const void *req, void *reply );
 static const req_handler req_handlers[REQ_NB_REQUESTS] =
@@ -637,6 +638,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_get_window_display_affinity,
     (req_handler)req_set_window_display_affinity,
     (req_handler)req_get_display_affinity_region,
+    (req_handler)req_get_process_cpu_times,
 };
 
 C_ASSERT( sizeof(abstime_t) == 8 );
@@ -2429,3 +2431,9 @@ C_ASSERT( sizeof(struct set_window_display_affinity_request) == 24 );
 C_ASSERT( sizeof(struct get_display_affinity_region_request) == 16 );
 C_ASSERT( offsetof(struct get_display_affinity_region_reply, total_size) == 8 );
 C_ASSERT( sizeof(struct get_display_affinity_region_reply) == 16 );
+C_ASSERT( offsetof(struct get_process_cpu_times_request, handle) == 12 );
+C_ASSERT( sizeof(struct get_process_cpu_times_request) == 16 );
+C_ASSERT( offsetof(struct get_process_cpu_times_reply, user_time) == 8 );
+C_ASSERT( offsetof(struct get_process_cpu_times_reply, kernel_time) == 16 );
+C_ASSERT( offsetof(struct get_process_cpu_times_reply, total_time) == 24 );
+C_ASSERT( sizeof(struct get_process_cpu_times_reply) == 32 );

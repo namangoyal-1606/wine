@@ -2063,6 +2063,57 @@ static void test_query_process_io(void)
     }
 }
 
+static void test_query_process_cpu_usage(char **argv)
+{
+    PROCESS_CYCLE_TIME_INFORMATION cycles, cycles2;
+    KERNEL_USER_TIMES times, times2;
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    char cmdline[MAX_PATH];
+    HANDLE limited;
+    NTSTATUS status;
+    BOOL ret;
+
+    sprintf( cmdline, "\"%s\" info busy_loop", argv[0] );
+    ret = CreateProcessA( NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi );
+    ok( ret, "CreateProcess failed, error %lu\n", GetLastError() );
+    if (!ret) return;
+
+    limited = OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pi.dwProcessId );
+    ok( limited != NULL, "OpenProcess failed, error %lu\n", GetLastError() );
+
+    Sleep( 500 );
+    status = NtQueryInformationProcess( limited, ProcessTimes, &times, sizeof(times), NULL );
+    ok( !status, "got %#lx\n", status );
+    status = NtQueryInformationProcess( limited, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
+    ok( !status, "got %#lx\n", status );
+    Sleep( 500 );
+    status = NtQueryInformationProcess( limited, ProcessTimes, &times2, sizeof(times2), NULL );
+    ok( !status, "got %#lx\n", status );
+    status = NtQueryInformationProcess( limited, ProcessCycleTime, &cycles2, sizeof(cycles2), NULL );
+    ok( !status, "got %#lx\n", status );
+
+    /* the child is spinning while this process sleeps */
+    ok( times2.UserTime.QuadPart + times2.KernelTime.QuadPart >
+        times.UserTime.QuadPart + times.KernelTime.QuadPart + 1000000,
+        "child CPU time did not advance\n" );
+    ok( cycles2.AccumulatedCycles > cycles.AccumulatedCycles + 10000000, "child cycles did not advance\n" );
+
+    TerminateProcess( pi.hProcess, 0 );
+    WaitForSingleObject( pi.hProcess, 5000 );
+    status = NtQueryInformationProcess( limited, ProcessTimes, &times, sizeof(times), NULL );
+    ok( !status, "got %#lx\n", status );
+    status = NtQueryInformationProcess( limited, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
+    ok( !status, "got %#lx\n", status );
+
+    CloseHandle( limited );
+    CloseHandle( pi.hThread );
+    CloseHandle( pi.hProcess );
+
+    status = NtQueryInformationProcess( NULL, ProcessCycleTime, &cycles, sizeof(cycles), NULL );
+    ok( status == STATUS_INVALID_HANDLE, "got %#lx\n", status );
+}
+
 static void test_query_process_times(void)
 {
     NTSTATUS status;
@@ -4955,6 +5006,12 @@ START_TEST(info)
     if (argc >= 3)
     {
         if (strcmp(argv[2], "debuggee:dbgport") == 0) test_debuggee_dbgport(argc - 2, argv + 2);
+        if (strcmp(argv[2], "busy_loop") == 0)
+        {
+            /* normally terminated by the parent */
+            ULONGLONG start = GetTickCount64();
+            while (GetTickCount64() - start < 10000) {}
+        }
         return; /* Child */
     }
 
@@ -4990,6 +5047,7 @@ START_TEST(info)
     test_query_process_io();
     test_query_process_vm();
     test_query_process_times();
+    test_query_process_cpu_usage(argv);
     test_query_process_debug_port(argc, argv);
     test_query_process_debug_port_custom_dacl(argc, argv);
     test_query_process_priority();

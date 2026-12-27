@@ -6318,6 +6318,21 @@ struct get_display_affinity_region_reply
 };
 
 
+
+struct get_process_cpu_times_request
+{
+    struct request_header __header;
+    obj_handle_t   handle;
+};
+struct get_process_cpu_times_reply
+{
+    struct reply_header __header;
+    timeout_t      user_time;
+    timeout_t      kernel_time;
+    timeout_t      total_time;
+};
+
+
 enum request
 {
     REQ_new_process,
@@ -6633,6 +6648,7 @@ enum request
     REQ_get_window_display_affinity,
     REQ_set_window_display_affinity,
     REQ_get_display_affinity_region,
+    REQ_get_process_cpu_times,
     REQ_NB_REQUESTS
 };
 
@@ -6953,6 +6969,7 @@ union generic_request
     struct get_window_display_affinity_request get_window_display_affinity_request;
     struct set_window_display_affinity_request set_window_display_affinity_request;
     struct get_display_affinity_region_request get_display_affinity_region_request;
+    struct get_process_cpu_times_request get_process_cpu_times_request;
 };
 union generic_reply
 {
@@ -7271,8 +7288,9 @@ union generic_reply
     struct get_window_display_affinity_reply get_window_display_affinity_reply;
     struct set_window_display_affinity_reply set_window_display_affinity_reply;
     struct get_display_affinity_region_reply get_display_affinity_region_reply;
+    struct get_process_cpu_times_reply get_process_cpu_times_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 933
+#define SERVER_PROTOCOL_VERSION 934
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

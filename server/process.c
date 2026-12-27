@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <sys/time.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include <poll.h>
@@ -1668,6 +1669,45 @@ DECL_HANDLER(get_process_vm_counters)
 #endif
     }
     else set_error( STATUS_ACCESS_DENIED );
+    release_object( process );
+}
+
+/* retrieve the CPU times of a process */
+DECL_HANDLER(get_process_cpu_times)
+{
+    struct process *process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION );
+
+    if (!process) return;
+#ifdef linux
+    /* the Unix pid may already have been reused once all the threads are gone */
+    if (process->unix_pid != -1 && process->running_threads)
+    {
+        unsigned long long utime, stime;
+        unsigned long ticks = sysconf( _SC_CLK_TCK );
+        char path[32], buffer[1024], *p;
+        struct timespec ts;
+        clockid_t clock;
+        FILE *f;
+
+        snprintf( path, sizeof(path), "/proc/%u/stat", process->unix_pid );
+        if ((f = fopen( path, "r" )))
+        {
+            size_t len = fread( buffer, 1, sizeof(buffer) - 1, f );
+
+            buffer[len] = 0;
+            /* the process name may contain spaces and parentheses, skip past the last one */
+            if (ticks && (p = strrchr( buffer, ')' )) &&
+                sscanf( p + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime ) == 2)
+            {
+                reply->user_time   = utime * TICKS_PER_SEC / ticks;
+                reply->kernel_time = stime * TICKS_PER_SEC / ticks;
+            }
+            fclose( f );
+        }
+        if (!clock_getcpuclockid( process->unix_pid, &clock ) && !clock_gettime( clock, &ts ))
+            reply->total_time = (timeout_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+    }
+#endif
     release_object( process );
 }
 
