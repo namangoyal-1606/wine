@@ -4677,8 +4677,12 @@ static struct display_adapter *get_display_adapters( UINT *count )
     static const WCHAR *class_prefix = L"System\\CurrentControlSet\\Control\\Class\\";
     DWORD nb_allocated = 2, i = 0, idx_devinfo = 0;
     struct display_adapter *ret, *tmp;
+    DISPLAY_DEVICEW device = { .cb = sizeof(device) };
     HDEVINFO devs;
     SP_DEVINFO_DATA dev_info = { .cbSize = sizeof(SP_DEVINFO_DATA) };
+
+    /* make sure that the display devices have been registered */
+    EnumDisplayDevicesW( NULL, 0, &device, 0 );
 
     if (!(ret = malloc( nb_allocated * sizeof(*ret) ))) return NULL;
 
