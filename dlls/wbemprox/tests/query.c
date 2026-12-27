@@ -423,7 +423,7 @@ static void test_Win32_Service( IWbemServices *services )
         return;
     }
 
-    check_property( service, L"ProcessID", VT_I4, CIM_UINT32 );
+    check_property( service, L"ProcessId", VT_I4, CIM_UINT32 );
     type = 0xdeadbeef;
     VariantInit( &state );
     hr = IWbemClassObject_Get( service, L"State", 0, &state, &type, NULL );

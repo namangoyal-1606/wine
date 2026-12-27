@@ -101,7 +101,7 @@ static const struct column col_cache_memory[] =
     { L"BlockSize",      CIM_UINT64 },
     { L"CacheSpeed",     CIM_UINT32 },
     { L"CacheType",      CIM_UINT16 },
-    { L"DeviceId",       CIM_STRING|COL_FLAG_DYNAMIC },
+    { L"DeviceID",       CIM_STRING|COL_FLAG_DYNAMIC },
     { L"InstalledSize",  CIM_UINT32 },
     { L"Level",          CIM_UINT16 },
     { L"MaxCacheSize",   CIM_UINT32 },
@@ -110,7 +110,7 @@ static const struct column col_cache_memory[] =
 };
 static const struct column col_cdromdrive[] =
 {
-    { L"DeviceId",    CIM_STRING|COL_FLAG_KEY },
+    { L"DeviceID",    CIM_STRING|COL_FLAG_KEY },
     { L"Drive",       CIM_STRING|COL_FLAG_DYNAMIC },
     { L"MediaType",   CIM_STRING },
     { L"Name",        CIM_STRING },
@@ -159,7 +159,7 @@ static const struct column col_directory[] =
 static const struct column col_diskdrive[] =
 {
     { L"Caption",       CIM_STRING },
-    { L"DeviceId",      CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",      CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"Index",         CIM_UINT32 },
     { L"InterfaceType", CIM_STRING },
     { L"Manufacturer",  CIM_STRING },
@@ -178,7 +178,7 @@ static const struct column col_diskpartition[] =
 {
     { L"Bootable",       CIM_BOOLEAN },
     { L"BootPartition",  CIM_BOOLEAN },
-    { L"DeviceId",       CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",       CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"DiskIndex",      CIM_UINT32 },
     { L"Index",          CIM_UINT32 },
     { L"PNPDeviceID",    CIM_STRING|COL_FLAG_DYNAMIC },
@@ -218,7 +218,7 @@ static const struct column col_localtime[] =
 static const struct column col_logicaldisk[] =
 {
     { L"Caption",            CIM_STRING|COL_FLAG_DYNAMIC },
-    { L"DeviceId",           CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",           CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"DriveType",          CIM_UINT32 },
     { L"FileSystem",         CIM_STRING|COL_FLAG_DYNAMIC },
     { L"FreeSpace",          CIM_UINT64 },
@@ -274,7 +274,7 @@ static const struct column col_networkadapter[] =
     { L"AdapterType",         CIM_STRING },
     { L"AdapterTypeID",       CIM_UINT16 },
     { L"Description",         CIM_STRING|COL_FLAG_DYNAMIC },
-    { L"DeviceId",            CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",            CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"GUID",                CIM_STRING|COL_FLAG_DYNAMIC },
     { L"Index",               CIM_UINT32 },
     { L"InterfaceIndex",      CIM_UINT32 },
@@ -390,7 +390,7 @@ static const struct column col_pnpentity[] =
 {
     { L"Caption",              CIM_STRING|COL_FLAG_DYNAMIC },
     { L"ClassGuid",            CIM_STRING|COL_FLAG_DYNAMIC },
-    { L"DeviceId",             CIM_STRING|COL_FLAG_DYNAMIC },
+    { L"DeviceID",             CIM_STRING|COL_FLAG_DYNAMIC },
     { L"Manufacturer",         CIM_STRING },
     { L"Name",                 CIM_STRING|COL_FLAG_DYNAMIC },
     { L"Service",              CIM_STRING|COL_FLAG_DYNAMIC },
@@ -398,7 +398,7 @@ static const struct column col_pnpentity[] =
 static const struct column col_printer[] =
 {
     { L"Attributes",           CIM_UINT32 },
-    { L"DeviceId",             CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",             CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"DriverName",           CIM_STRING|COL_FLAG_DYNAMIC },
     { L"HorizontalResolution", CIM_UINT32 },
     { L"Local",                CIM_BOOLEAN },
@@ -415,8 +415,8 @@ static const struct column col_process[] =
     { L"ExecutablePath",  CIM_STRING|COL_FLAG_DYNAMIC },
     { L"Handle",          CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"Name",            CIM_STRING|COL_FLAG_DYNAMIC },
-    { L"ParentProcessID", CIM_UINT32 },
-    { L"ProcessID",       CIM_UINT32 },
+    { L"ParentProcessId", CIM_UINT32 },
+    { L"ProcessId",       CIM_UINT32 },
     { L"ThreadCount",     CIM_UINT32 },
     { L"WorkingSetSize",  CIM_UINT64 },
     /* methods */
@@ -432,7 +432,7 @@ static const struct column col_processor[] =
     { L"CurrentClockSpeed",         CIM_UINT32 },
     { L"DataWidth",                 CIM_UINT16 },
     { L"Description",               CIM_STRING|COL_FLAG_DYNAMIC },
-    { L"DeviceId",                  CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",                  CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"Family",                    CIM_UINT16 },
     { L"Level",                     CIM_UINT16 },
     { L"Manufacturer",              CIM_STRING|COL_FLAG_DYNAMIC },
@@ -482,7 +482,7 @@ static const struct column col_service[] =
     { L"AcceptStop",    CIM_BOOLEAN },
     { L"DisplayName",   CIM_STRING|COL_FLAG_DYNAMIC },
     { L"Name",          CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
-    { L"ProcessID",     CIM_UINT32 },
+    { L"ProcessId",     CIM_UINT32 },
     { L"ServiceType",   CIM_STRING },
     { L"StartMode",     CIM_STRING },
     { L"State",         CIM_STRING },
@@ -624,7 +624,7 @@ static const struct column col_videocontroller[] =
 
 static const struct column col_volume[] =
 {
-    { L"DeviceId",      CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
+    { L"DeviceID",      CIM_STRING|COL_FLAG_DYNAMIC|COL_FLAG_KEY },
     { L"DriveLetter",   CIM_STRING|COL_FLAG_DYNAMIC },
 };
 
