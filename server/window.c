@@ -448,6 +448,14 @@ static int set_parent_window( struct window *win, struct window *parent )
 
         if (!is_desktop_window( parent ))
         {
+            /* only top-level windows can have a display affinity */
+            if (win->display_affinity)
+            {
+                assert( win->desktop->protected_window_count > 0 );
+                win->desktop->protected_window_count--;
+                win->display_affinity = 0;
+            }
+
             SHARED_WRITE_BEGIN( win->shared, window_shm_t )
             {
                 shared->dpi_context = parent->shared->dpi_context;
@@ -3386,6 +3394,7 @@ DECL_HANDLER(get_display_affinity_region)
 
         if (ptr->display_affinity)
         {
+            map_dpi_region( ptr, tmp, get_window_dpi( ptr ), req->dpi );
             if (!subtract_region( tmp, tmp, occluded_rgn )) continue;
             if (!is_region_empty( tmp ))
                 union_region( protected_rgn, protected_rgn, tmp );
@@ -3395,6 +3404,7 @@ DECL_HANDLER(get_display_affinity_region)
         {
             set_region_rect( tmp, &ptr->visible_rect );
             if (ptr->win_region && !intersect_window_region( tmp, ptr )) continue;
+            map_dpi_region( ptr, tmp, get_window_dpi( ptr ), req->dpi );
             union_region( occluded_rgn, occluded_rgn, tmp );
         }
     }

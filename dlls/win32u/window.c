@@ -6736,49 +6736,51 @@ BOOL WINAPI NtUserSetWindowDisplayAffinity( HWND hwnd, DWORD affinity )
     return ret;
 }
 
-RECT *get_display_affinity_rects( unsigned int *count )
+/* Get the visible rectangles of the windows with display affinity, in the device coordinates of
+ * a screen DC whose visible rectangle starts at origin. Returns FALSE if they can't be retrieved,
+ * in which case the caller should assume that everything is protected. */
+BOOL get_display_affinity_rects( UINT dpi_from, UINT dpi_to, POINT origin, RECT **ret, unsigned int *count )
 {
     data_size_t size = 256;
-    RECT *rects = NULL;
+    unsigned int i;
     NTSTATUS status;
-    BOOL done = FALSE;
+    RECT *rects;
 
+    *ret = NULL;
     *count = 0;
-    while (!done)
+
+    do
     {
-        free( rects );
-        if (!(rects = malloc( size ))) return NULL;
+        if (!(rects = malloc( size ))) return FALSE;
 
         SERVER_START_REQ( get_display_affinity_region )
         {
+            req->dpi = dpi_from; /* 0 for unscaled screen coordinates, as in CreateDC( "DISPLAY" ) */
             wine_server_set_reply( req, rects, size );
-            status = wine_server_call( req );
-            if (!status)
-            {
-                if (reply->total_size <= size)
-                {
-                    *count = reply->total_size / sizeof(RECT);
-                    done = TRUE;
-                }
-                else
-                {
-                    size = reply->total_size;
-                }
-            }
-            else
-            {
-                done = TRUE;
-            }
+            if (!(status = wine_server_call( req ))) *count = wine_server_reply_size( reply ) / sizeof(RECT);
+            else size = reply->total_size;
         }
         SERVER_END_REQ;
-    }
+        if (status) free( rects );
+    } while (status == STATUS_BUFFER_OVERFLOW);
+
+    if (status) return status != STATUS_NO_MEMORY;
 
     if (!*count)
     {
         free( rects );
-        return NULL;
+        return TRUE;
     }
-    return rects;
+
+    for (i = 0; i < *count; i++)
+    {
+        OffsetRect( &rects[i], -origin.x, -origin.y );
+        if (!dpi_from || !dpi_to || dpi_from == dpi_to) continue;
+        rects[i] = map_dpi_rect( rects[i], dpi_from, dpi_to );
+        InflateRect( &rects[i], 1, 1 ); /* account for rounding */
+    }
+    *ret = rects;
+    return TRUE;
 }
 
 /*****************************************************************

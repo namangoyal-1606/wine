@@ -6307,7 +6307,7 @@ struct set_window_display_affinity_reply
 struct get_display_affinity_region_request
 {
     struct request_header __header;
-    char __pad_12[4];
+    unsigned int   dpi;
 };
 struct get_display_affinity_region_reply
 {
@@ -7291,6 +7291,6 @@ union generic_reply
     struct get_process_cpu_times_reply get_process_cpu_times_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 934
+#define SERVER_PROTOCOL_VERSION 935
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

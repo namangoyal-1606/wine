@@ -2428,6 +2428,7 @@ C_ASSERT( sizeof(struct get_window_display_affinity_reply) == 16 );
 C_ASSERT( offsetof(struct set_window_display_affinity_request, handle) == 12 );
 C_ASSERT( offsetof(struct set_window_display_affinity_request, affinity) == 16 );
 C_ASSERT( sizeof(struct set_window_display_affinity_request) == 24 );
+C_ASSERT( offsetof(struct get_display_affinity_region_request, dpi) == 12 );
 C_ASSERT( sizeof(struct get_display_affinity_region_request) == 16 );
 C_ASSERT( offsetof(struct get_display_affinity_region_reply, total_size) == 8 );
 C_ASSERT( sizeof(struct get_display_affinity_region_reply) == 16 );

@@ -594,7 +594,8 @@ static void fill_black_device_rect( HDC hdc_dst, const RECT *rect )
 }
 
 static void mask_display_affinity_blt( HDC hdc_dst, BOOL dst_is_display, const struct bitblt_coords *dst,
-                                       HDC hdc_src, const struct bitblt_coords *src, POINT src_origin )
+                                       HDC hdc_src, const struct bitblt_coords *src, POINT src_origin,
+                                       UINT dpi_from, UINT dpi_to )
 {
     HWND src_hwnd, desktop;
     unsigned int i, count = 0;
@@ -626,13 +627,16 @@ static void mask_display_affinity_blt( HDC hdc_dst, BOOL dst_is_display, const s
         return;
     }
 
-    if (!(rects = get_display_affinity_rects( &count ))) return;
+    if (!get_display_affinity_rects( dpi_from, dpi_to, src_origin, &rects, &count ))
+    {
+        fill_black_device_rect( hdc_dst, &dst->visrect );
+        return;
+    }
 
     for (i = 0; i < count; i++)
     {
         RECT r = rects[i], dst_rect;
 
-        OffsetRect( &r, -src_origin.x, -src_origin.y );
         if (!intersect_rect( &r, &r, &src->visrect )) continue;
 
         if (src->width == dst->width && src->height == dst->height)
@@ -644,11 +648,14 @@ static void mask_display_affinity_blt( HDC hdc_dst, BOOL dst_is_display, const s
         }
         else
         {
-            dst_rect.left   = dst->x + (LONGLONG)(r.left - src->x) * dst->width / src->width;
-            dst_rect.top    = dst->y + (LONGLONG)(r.top - src->y) * dst->height / src->height;
-            dst_rect.right  = dst->x + (LONGLONG)(r.right - src->x) * dst->width / src->width;
-            dst_rect.bottom = dst->y + (LONGLONG)(r.bottom - src->y) * dst->height / src->height;
+            /* same mapping as in intersect_vis_rectangles */
+            OffsetRect( &r, -src->x - (src->width < 0 ? 1 : 0), -src->y - (src->height < 0 ? 1 : 0) );
+            dst_rect.left   = dst->x + (LONGLONG)r.left * dst->width / src->width;
+            dst_rect.top    = dst->y + (LONGLONG)r.top * dst->height / src->height;
+            dst_rect.right  = dst->x + (LONGLONG)r.right * dst->width / src->width;
+            dst_rect.bottom = dst->y + (LONGLONG)r.bottom * dst->height / src->height;
             order_rect( &dst_rect );
+            InflateRect( &dst_rect, 1, 1 ); /* account for rounding and interpolation */
         }
 
         if (intersect_rect( &dst_rect, &dst_rect, &dst->visrect ))
@@ -658,25 +665,13 @@ static void mask_display_affinity_blt( HDC hdc_dst, BOOL dst_is_display, const s
     free( rects );
 }
 
-/***********************************************************************
- *           NtGdiBitBlt    (win32u.@)
- */
-BOOL WINAPI NtGdiBitBlt( HDC hdc_dst, INT x_dst, INT y_dst, INT width, INT height,
-                         HDC hdc_src, INT x_src, INT y_src, DWORD rop, DWORD bk_color, FLONG fl )
+/* mask_affinity is FALSE for internal copies whose result isn't visible to the application */
+static BOOL stretch_blt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT heightDst,
+                         HDC hdcSrc, INT xSrc, INT ySrc, INT widthSrc, INT heightSrc,
+                         DWORD rop, BOOL mask_affinity )
 {
-    return NtGdiStretchBlt( hdc_dst, x_dst, y_dst, width, height,
-                            hdc_src, x_src, y_src, width, height, rop, bk_color );
-}
-
-
-/***********************************************************************
- *           NtGdiStretchBlt    (win32u.@)
- */
-BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT heightDst,
-                             HDC hdcSrc, INT xSrc, INT ySrc, INT widthSrc, INT heightSrc,
-                             DWORD rop, COLORREF bk_color )
-{
-    BOOL ret = FALSE, src_is_display = FALSE, dst_is_display = FALSE;
+    BOOL ret = FALSE, src_is_display = FALSE, dst_is_display = FALSE, blitted = FALSE;
+    UINT dpi_from = 0, dpi_to = 0;
     struct bitblt_coords src, dst;
     POINT src_origin = {0, 0};
     DC *dcDst, *dcSrc;
@@ -694,6 +689,8 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
         dst_is_display = dcDst->is_display;
         src_origin.x   = dcSrc->attr->vis_rect.left;
         src_origin.y   = dcSrc->attr->vis_rect.top;
+        dpi_from       = dcSrc->dpi_from;
+        dpi_to         = dcSrc->dpi_to;
 
         src.log_x      = xSrc;
         src.log_y      = ySrc;
@@ -724,7 +721,7 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
             struct bitblt_coords orig_src = src, orig_dst = dst;
             PHYSDEV src_dev = GET_DC_PHYSDEV( dcSrc, pStretchBlt );
             PHYSDEV dst_dev = GET_DC_PHYSDEV( dcDst, pStretchBlt );
-            ret = dst_dev->funcs->pStretchBlt( dst_dev, &dst, src_dev, &src, rop );
+            ret = blitted = dst_dev->funcs->pStretchBlt( dst_dev, &dst, src_dev, &src, rop );
             src = orig_src;
             dst = orig_dst;
         }
@@ -732,10 +729,33 @@ BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT h
     }
     release_dc_ptr( dcDst );
 
-    if (ret && src_is_display)
-        mask_display_affinity_blt( hdcDst, dst_is_display, &dst, hdcSrc, &src, src_origin );
+    if (blitted && src_is_display && mask_affinity)
+        mask_display_affinity_blt( hdcDst, dst_is_display, &dst, hdcSrc, &src, src_origin,
+                                   dpi_from, dpi_to );
 
     return ret;
+}
+
+/***********************************************************************
+ *           NtGdiBitBlt    (win32u.@)
+ */
+BOOL WINAPI NtGdiBitBlt( HDC hdc_dst, INT x_dst, INT y_dst, INT width, INT height,
+                         HDC hdc_src, INT x_src, INT y_src, DWORD rop, DWORD bk_color, FLONG fl )
+{
+    return NtGdiStretchBlt( hdc_dst, x_dst, y_dst, width, height,
+                            hdc_src, x_src, y_src, width, height, rop, bk_color );
+}
+
+
+/***********************************************************************
+ *           NtGdiStretchBlt    (win32u.@)
+ */
+BOOL WINAPI NtGdiStretchBlt( HDC hdcDst, INT xDst, INT yDst, INT widthDst, INT heightDst,
+                             HDC hdcSrc, INT xSrc, INT ySrc, INT widthSrc, INT heightSrc,
+                             DWORD rop, COLORREF bk_color )
+{
+    return stretch_blt( hdcDst, xDst, yDst, widthDst, heightDst,
+                        hdcSrc, xSrc, ySrc, widthSrc, heightSrc, rop, TRUE );
 }
 
 #define FRGND_ROP3(ROP4)	((ROP4) & 0x00FFFFFF)
@@ -897,7 +917,7 @@ BOOL WINAPI NtGdiMaskBlt( HDC hdcDest, INT nXDest, INT nYDest, INT nWidth, INT n
     hOldBitmap1 = NtGdiSelectBitmap(hDC1, hBitmap1);
 
     /* draw using bkgnd rop */
-    NtGdiBitBlt( hDC1, 0, 0, nWidth, nHeight, hdcDest, nXDest, nYDest, SRCCOPY, 0, 0 );
+    stretch_blt( hDC1, 0, 0, nWidth, nHeight, hdcDest, nXDest, nYDest, nWidth, nHeight, SRCCOPY, FALSE );
     hbrTmp = NtGdiSelectBrush(hDC1, hbrDst);
     NtGdiBitBlt( hDC1, 0, 0, nWidth, nHeight, hdcSrc, nXSrc, nYSrc, BKGND_ROP3(dwRop), 0, 0 );
     NtGdiSelectBrush(hDC1, hbrTmp);
@@ -908,7 +928,7 @@ BOOL WINAPI NtGdiMaskBlt( HDC hdcDest, INT nXDest, INT nYDest, INT nWidth, INT n
     hOldBitmap2 = NtGdiSelectBitmap(hDC2, hBitmap2);
 
     /* draw using foregnd rop */
-    NtGdiBitBlt( hDC2, 0, 0, nWidth, nHeight, hdcDest, nXDest, nYDest, SRCCOPY, 0, 0 );
+    stretch_blt( hDC2, 0, 0, nWidth, nHeight, hdcDest, nXDest, nYDest, nWidth, nHeight, SRCCOPY, FALSE );
     hbrTmp = NtGdiSelectBrush(hDC2, hbrDst);
     NtGdiBitBlt( hDC2, 0, 0, nWidth, nHeight, hdcSrc, nXSrc, nYSrc, FRGND_ROP3(dwRop), 0, 0 );
 
@@ -1130,12 +1150,14 @@ BOOL WINAPI NtGdiAlphaBlend( HDC hdcDst, int xDst, int yDst, int widthDst, int h
             BOOL src_is_display = dcSrc->is_display && (dcSrc->dce != NULL || !dcDst->is_display);
             BOOL dst_is_display = dcDst->is_display;
             POINT src_origin = { dcSrc->attr->vis_rect.left, dcSrc->attr->vis_rect.top };
+            UINT dpi_from = dcSrc->dpi_from, dpi_to = dcSrc->dpi_to;
 
             ret = dst_dev->funcs->pAlphaBlend( dst_dev, &dst, src_dev, &src, blendFunction );
             release_dc_ptr( dcDst );
             release_dc_ptr( dcSrc );
             if (ret && src_is_display)
-                mask_display_affinity_blt( hdcDst, dst_is_display, &orig_dst, hdcSrc, &orig_src, src_origin );
+                mask_display_affinity_blt( hdcDst, dst_is_display, &orig_dst, hdcSrc, &orig_src, src_origin,
+                                           dpi_from, dpi_to );
             return ret;
         }
         release_dc_ptr( dcDst );

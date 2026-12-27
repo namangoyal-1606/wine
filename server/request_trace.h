@@ -3587,6 +3587,7 @@ static void dump_set_window_display_affinity_request( const struct set_window_di
 
 static void dump_get_display_affinity_region_request( const struct get_display_affinity_region_request *req )
 {
+    fprintf( stderr, " dpi=%08x", req->dpi );
 }
 
 static void dump_get_display_affinity_region_reply( const struct get_display_affinity_region_reply *req )

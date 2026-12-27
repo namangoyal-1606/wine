@@ -279,7 +279,7 @@ extern LRESULT destroy_window( HWND hwnd );
 extern BOOL get_client_rect( HWND hwnd, RECT *rect, UINT dpi );
 extern BOOL get_present_rect( HWND hwnd, RECT *rect, UINT dpi );
 extern HWND get_desktop_window(void);
-extern RECT *get_display_affinity_rects( unsigned int *count );
+extern BOOL get_display_affinity_rects( UINT dpi_from, UINT dpi_to, POINT origin, RECT **ret, unsigned int *count );
 extern UINT get_dpi_for_window( HWND hwnd );
 extern HWND get_full_window_handle( HWND hwnd );
 extern HWND get_parent( HWND hwnd );

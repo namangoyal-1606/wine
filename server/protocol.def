@@ -4384,6 +4384,7 @@ enum fsync_type
 
 /* Get screen-coordinate region of all visible windows with display affinity */
 @REQ(get_display_affinity_region)
+    unsigned int   dpi;           /* DPI to map the region to */
 @REPLY
     data_size_t    total_size;    /* total size in bytes for the region */
     VARARG(region,rectangles);    /* list of rectangles for the region */
