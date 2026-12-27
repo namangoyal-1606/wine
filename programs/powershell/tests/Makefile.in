@@ -1,0 +1,4 @@
+TESTDLL   = powershell.exe
+
+SOURCES = \
+	powershell.c
